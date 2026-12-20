@@ -36,9 +36,12 @@ public class LoginFrame extends JFrame {
 
     private final JComboBox<String> modeCombo = new JComboBox<>(new String[]{
             "Offline SQLite Demo Mode (Local)",
-            "Connected Multi-User API Mode (Server)"
+            "Connected Cloud API Mode (Render / Local)"
     });
-    private final JTextField apiUrlField = new JTextField("http://localhost:8080");
+    private final JComboBox<String> apiUrlCombo = new JComboBox<>(new String[]{
+            ApiClient.DEFAULT_CLOUD_API_URL,
+            ApiClient.DEFAULT_LOCAL_API_URL
+    });
     private final JTextField userIdField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
     private final JLabel errorLabel = new JLabel(" ");
@@ -197,15 +200,16 @@ public class LoginFrame extends JFrame {
             modeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
             modeCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
             modeCombo.setAlignmentX(Component.LEFT_ALIGNMENT);
-            apiUrlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
-            apiUrlField.setAlignmentX(Component.LEFT_ALIGNMENT);
-            apiUrlField.setVisible(false);
-            modeCombo.addActionListener(e -> apiUrlField.setVisible(modeCombo.getSelectedIndex() == 1));
+            apiUrlCombo.setEditable(true);
+            apiUrlCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+            apiUrlCombo.setAlignmentX(Component.LEFT_ALIGNMENT);
+            apiUrlCombo.setVisible(false);
+            modeCombo.addActionListener(e -> apiUrlCombo.setVisible(modeCombo.getSelectedIndex() == 1));
             form.add(modeLabel);
             form.add(Box.createVerticalStrut(3));
             form.add(modeCombo);
             form.add(Box.createVerticalStrut(4));
-            form.add(apiUrlField);
+            form.add(apiUrlCombo);
             form.add(Box.createVerticalStrut(10));
         }
 
@@ -273,16 +277,39 @@ public class LoginFrame extends JFrame {
         String id = userIdField.getText().trim();
         String pw = new String(passwordField.getPassword());
         if (onApiLoginSuccess != null && modeCombo.getSelectedIndex() == 1) {
-            try {
-                ApiClient client = new ApiClient(apiUrlField.getText().trim());
-                User user = client.login(id, pw);
-                errorLabel.setText(" ");
-                passwordField.setText("");
-                dispose();
-                onApiLoginSuccess.accept(user, client);
-            } catch (Exception ex) {
-                errorLabel.setText("API login failed: " + ex.getMessage());
-            }
+            Object rawUrl = apiUrlCombo.getEditor().getItem();
+            String url = rawUrl == null ? ApiClient.DEFAULT_CLOUD_API_URL : rawUrl.toString().trim();
+            loginButton.setEnabled(false);
+            errorLabel.setText("Connecting to server (may take ~30s on free-tier wake-up)...");
+            new javax.swing.SwingWorker<User, Void>() {
+                private ApiClient client;
+                private Exception err;
+                @Override protected User doInBackground() {
+                    try {
+                        client = new ApiClient(url);
+                        return client.login(id, pw);
+                    } catch (Exception ex) {
+                        err = ex;
+                        return null;
+                    }
+                }
+                @Override protected void done() {
+                    loginButton.setEnabled(true);
+                    if (err != null) {
+                        errorLabel.setText("API login failed: " + err.getMessage());
+                        return;
+                    }
+                    try {
+                        User user = get();
+                        errorLabel.setText(" ");
+                        passwordField.setText("");
+                        dispose();
+                        onApiLoginSuccess.accept(user, client);
+                    } catch (Exception ex) {
+                        errorLabel.setText("Login error: " + ex.getMessage());
+                    }
+                }
+            }.execute();
             return;
         }
         try {

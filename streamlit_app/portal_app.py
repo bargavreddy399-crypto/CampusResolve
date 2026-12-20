@@ -87,13 +87,16 @@ FLOORS = [
 ]
 
 
+DEFAULT_CLOUD_API_URL = "https://campusresolve-7s25.onrender.com"
+
+
 def default_api_url() -> str:
     try:
         if "CAMPUSRESOLVE_API_URL" in st.secrets:
             return str(st.secrets["CAMPUSRESOLVE_API_URL"]).rstrip("/")
     except Exception:
         pass
-    return os.getenv("CAMPUSRESOLVE_API_URL", "http://localhost:8080").rstrip("/")
+    return os.getenv("CAMPUSRESOLVE_API_URL", DEFAULT_CLOUD_API_URL).rstrip("/")
 
 
 def api_headers(token: Optional[str]) -> Dict[str, str]:
@@ -105,7 +108,7 @@ def api_headers(token: Optional[str]) -> Dict[str, str]:
 
 def check_health(base_url: str) -> Optional[Dict[str, Any]]:
     try:
-        resp = requests.get(f"{base_url}/api/health", timeout=6)
+        resp = requests.get(f"{base_url}/api/health", timeout=70)
         if resp.status_code == 200:
             return resp.json()
     except requests.RequestException:
@@ -152,7 +155,8 @@ with st.sidebar:
             st.rerun()
 
 api_url = st.session_state["api_url"]
-health = check_health(api_url)
+with st.spinner("Connecting to CampusResolve API (free-tier server may take 30–60s to wake)..."):
+    health = check_health(api_url)
 
 st.markdown(
     """
@@ -191,7 +195,7 @@ if not st.session_state["jwt_token"] or not st.session_state["user"]:
                 resp = requests.post(
                     f"{api_url}/api/auth/login",
                     json={"userId": user_id.strip(), "password": password},
-                    timeout=10,
+                    timeout=60,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
@@ -203,12 +207,15 @@ if not st.session_state["jwt_token"] or not st.session_state["user"]:
             except requests.RequestException as exc:
                 st.error(f"Network error contacting API: {exc}")
 
-        with st.expander("Synthetic demo accounts (for testing only)"):
-            st.markdown(
-                "- **Student:** `STU-1001` / `Student@123`\n"
-                "- **Faculty:** `FAC-2001` / `Faculty@123`\n"
-                "- *Admin & Staff portals use the Java Swing desktop application (or API).*"
-            )
+        if "localhost" in api_url or "127.0.0.1" in api_url:
+            with st.expander("Synthetic demo accounts (local dev server only)"):
+                st.markdown(
+                    "- **Student:** `STU-1001` / `Student@123`\n"
+                    "- **Faculty:** `FAC-2001` / `Faculty@123`\n"
+                    "- *Demo accounts are disabled on production cloud servers.*"
+                )
+        else:
+            st.caption("Production server active: demo accounts are disabled. Register a student account or use your assigned campus ID.")
 
     with tab_register:
         with st.form("register_form"):
@@ -228,7 +235,7 @@ if not st.session_state["jwt_token"] or not st.session_state["user"]:
                         "department": r_dept.strip(),
                         "password": r_pw,
                     },
-                    timeout=10,
+                    timeout=60,
                 )
                 if resp.status_code == 201:
                     data = resp.json()
