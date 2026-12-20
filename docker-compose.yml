@@ -1,0 +1,47 @@
+# Local multi-user stack (PostgreSQL 16 + Spring Boot API + Python analyzer)
+# Run with: docker compose up --build
+# Zero paid services required.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: campusresolve-postgres
+    environment:
+      POSTGRES_DB: campusresolve
+      POSTGRES_USER: campusresolve
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_change_me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campusresolve -d campusresolve"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend-api/Dockerfile
+    container_name: campusresolve-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/campusresolve
+      SPRING_DATASOURCE_USERNAME: campusresolve
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_change_me}
+      CAMPUSRESOLVE_JWT_SECRET: ${CAMPUSRESOLVE_JWT_SECRET:-local-docker-dev-jwt-secret-change-in-production-32chars}
+      CAMPUSRESOLVE_SEED_DEMO: "true"
+      CAMPUSRESOLVE_STORAGE_MODE: local
+      CAMPUSRESOLVE_STORAGE_LOCAL_DIR: /app/data/uploads
+      CAMPUSRESOLVE_CORS_ORIGINS: http://localhost:8501,http://localhost:8502,http://127.0.0.1:8501
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/data/uploads
+
+volumes:
+  pgdata:
+  uploads:

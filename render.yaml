@@ -1,0 +1,29 @@
+# Optional Render Blueprint (Free Tier Web Service) — NOT deployed automatically.
+# Pair with a free Neon or Supabase PostgreSQL database.
+# Set secrets manually in Render Dashboard (never commit real secrets).
+
+services:
+  - type: web
+    name: campusresolve-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend-api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: CAMPUSRESOLVE_SEED_DEMO
+        value: "false"
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: CAMPUSRESOLVE_JWT_SECRET
+        generateValue: true
+      - key: CAMPUSRESOLVE_STORAGE_MODE
+        value: disabled
+      - key: CAMPUSRESOLVE_CORS_ORIGINS
+        sync: false

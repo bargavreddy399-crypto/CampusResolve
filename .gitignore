@@ -1,5 +1,6 @@
 # Java / Maven build outputs
 target/
+backend-api/target/
 dependency-reduced-pom.xml
 *.class
 *.jar
@@ -8,14 +9,17 @@ dependency-reduced-pom.xml
 *.ear
 hs_err_pid*
 
-# Local runtime databases & exports
+# Local runtime databases, uploads & exports
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
 *.db.bak*
+*.mv.db
+*.trace.db
 *.sqlite
 *.sqlite3
+data/uploads/
 exports/
 
 # Secrets & environment files

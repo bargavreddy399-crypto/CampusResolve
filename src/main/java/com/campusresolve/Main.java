@@ -6,10 +6,12 @@ import com.campusresolve.model.User;
 import com.campusresolve.repository.AnalyticsRepository;
 import com.campusresolve.repository.ComplaintRepository;
 import com.campusresolve.repository.UserRepository;
+import com.campusresolve.service.ApiClient;
 import com.campusresolve.service.AuthService;
 import com.campusresolve.service.ComplaintService;
 import com.campusresolve.service.CsvExportService;
 import com.campusresolve.service.PythonAnalyzerService;
+import com.campusresolve.ui.ConnectedPortalFrame;
 import com.campusresolve.ui.LoginFrame;
 import com.campusresolve.ui.MainFrame;
 import com.campusresolve.ui.Theme;
@@ -72,17 +74,37 @@ public class Main {
             ComplaintService complaintService,
             CsvExportService csvExportService
     ) {
-        LoginFrame login = new LoginFrame(authService, user -> openPortalForUser(
-                user,
-                dbManager,
-                complaintRepository,
-                userRepository,
-                analyticsRepository,
-                analyzerService,
+        LoginFrame login = new LoginFrame(
                 authService,
-                complaintService,
-                csvExportService
-        ));
+                user -> openPortalForUser(
+                        user,
+                        dbManager,
+                        complaintRepository,
+                        userRepository,
+                        analyticsRepository,
+                        analyzerService,
+                        authService,
+                        complaintService,
+                        csvExportService
+                ),
+                (user, apiClient) -> {
+                    ConnectedPortalFrame connected = new ConnectedPortalFrame(
+                            user,
+                            apiClient,
+                            () -> SwingUtilities.invokeLater(() -> showLogin(
+                                    dbManager,
+                                    complaintRepository,
+                                    userRepository,
+                                    analyticsRepository,
+                                    analyzerService,
+                                    authService,
+                                    complaintService,
+                                    csvExportService
+                            ))
+                    );
+                    connected.setVisible(true);
+                }
+        );
         login.setVisible(true);
     }
 

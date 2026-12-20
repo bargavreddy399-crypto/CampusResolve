@@ -61,7 +61,11 @@ public class Complaint {
     private String resolutionRemarks;
     private String duplicateOfIds;
     private double maxSimilarity;
+    private String dueAt;
     private String resolvedAt;
+    private String confirmedAt;
+    private int reopenedCount;
+    private boolean overdue;
     private boolean demo;
     private String updatedAt;
 
@@ -140,8 +144,20 @@ public class Complaint {
     public double getMaxSimilarity() { return maxSimilarity; }
     public void setMaxSimilarity(double maxSimilarity) { this.maxSimilarity = maxSimilarity; }
 
+    public String getDueAt() { return dueAt; }
+    public void setDueAt(String dueAt) { this.dueAt = dueAt; }
+
     public String getResolvedAt() { return resolvedAt; }
     public void setResolvedAt(String resolvedAt) { this.resolvedAt = resolvedAt; }
+
+    public String getConfirmedAt() { return confirmedAt; }
+    public void setConfirmedAt(String confirmedAt) { this.confirmedAt = confirmedAt; }
+
+    public int getReopenedCount() { return reopenedCount; }
+    public void setReopenedCount(int reopenedCount) { this.reopenedCount = reopenedCount; }
+
+    public boolean isOverdue() { return overdue; }
+    public void setOverdue(boolean overdue) { this.overdue = overdue; }
 
     public boolean isDemo() { return demo; }
     public void setDemo(boolean demo) { this.demo = demo; }

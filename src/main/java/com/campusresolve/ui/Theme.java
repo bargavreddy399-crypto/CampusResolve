@@ -110,12 +110,16 @@ public final class Theme {
 
     public static Color statusForeground(String status) {
         if ("Resolved".equalsIgnoreCase(status)) return GREEN_TEXT;
+        if ("Closed".equalsIgnoreCase(status)) return new Color(0x33, 0x41, 0x55);
+        if ("Reopened".equalsIgnoreCase(status)) return RED_TEXT;
         if ("In Progress".equalsIgnoreCase(status)) return ORANGE_TEXT;
         return BLUE_PRIMARY;
     }
 
     public static Color statusBackground(String status) {
         if ("Resolved".equalsIgnoreCase(status)) return GREEN_SOFT;
+        if ("Closed".equalsIgnoreCase(status)) return new Color(0xE2, 0xE8, 0xF0);
+        if ("Reopened".equalsIgnoreCase(status)) return RED_SOFT;
         if ("In Progress".equalsIgnoreCase(status)) return ORANGE_SOFT;
         return BLUE_SOFT;
     }

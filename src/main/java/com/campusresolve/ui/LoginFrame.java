@@ -1,12 +1,14 @@
 package com.campusresolve.ui;
 
 import com.campusresolve.model.User;
+import com.campusresolve.service.ApiClient;
 import com.campusresolve.service.AuthService;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -30,16 +32,28 @@ public class LoginFrame extends JFrame {
 
     private final AuthService authService;
     private final Consumer<User> onLoginSuccess;
+    private final java.util.function.BiConsumer<User, ApiClient> onApiLoginSuccess;
 
+    private final JComboBox<String> modeCombo = new JComboBox<>(new String[]{
+            "Offline SQLite Demo Mode (Local)",
+            "Connected Multi-User API Mode (Server)"
+    });
+    private final JTextField apiUrlField = new JTextField("http://localhost:8080");
     private final JTextField userIdField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
     private final JLabel errorLabel = new JLabel(" ");
     private final JButton loginButton = new JButton("Sign In");
 
     public LoginFrame(AuthService authService, Consumer<User> onLoginSuccess) {
+        this(authService, onLoginSuccess, null);
+    }
+
+    public LoginFrame(AuthService authService, Consumer<User> onLoginSuccess,
+                      java.util.function.BiConsumer<User, ApiClient> onApiLoginSuccess) {
         super("CampusResolve — Sign In");
         this.authService = authService;
         this.onLoginSuccess = onLoginSuccess;
+        this.onApiLoginSuccess = onApiLoginSuccess;
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(940, 580);
@@ -174,7 +188,27 @@ public class LoginFrame extends JFrame {
         form.add(heading);
         form.add(Box.createVerticalStrut(4));
         form.add(sub);
-        form.add(Box.createVerticalStrut(22));
+        form.add(Box.createVerticalStrut(14));
+
+        if (onApiLoginSuccess != null) {
+            JLabel modeLabel = new JLabel("Connection Mode");
+            modeLabel.setFont(Theme.FONT_SMALL.deriveFont(Font.BOLD));
+            modeLabel.setForeground(Theme.TEXT_SECONDARY);
+            modeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            modeCombo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+            modeCombo.setAlignmentX(Component.LEFT_ALIGNMENT);
+            apiUrlField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+            apiUrlField.setAlignmentX(Component.LEFT_ALIGNMENT);
+            apiUrlField.setVisible(false);
+            modeCombo.addActionListener(e -> apiUrlField.setVisible(modeCombo.getSelectedIndex() == 1));
+            form.add(modeLabel);
+            form.add(Box.createVerticalStrut(3));
+            form.add(modeCombo);
+            form.add(Box.createVerticalStrut(4));
+            form.add(apiUrlField);
+            form.add(Box.createVerticalStrut(10));
+        }
+
         form.add(idLabel);
         form.add(Box.createVerticalStrut(5));
         form.add(userIdField);
@@ -238,6 +272,19 @@ public class LoginFrame extends JFrame {
     private void attemptLogin() {
         String id = userIdField.getText().trim();
         String pw = new String(passwordField.getPassword());
+        if (onApiLoginSuccess != null && modeCombo.getSelectedIndex() == 1) {
+            try {
+                ApiClient client = new ApiClient(apiUrlField.getText().trim());
+                User user = client.login(id, pw);
+                errorLabel.setText(" ");
+                passwordField.setText("");
+                dispose();
+                onApiLoginSuccess.accept(user, client);
+            } catch (Exception ex) {
+                errorLabel.setText("API login failed: " + ex.getMessage());
+            }
+            return;
+        }
         try {
             User user = authService.authenticate(id, pw);
             errorLabel.setText(" ");

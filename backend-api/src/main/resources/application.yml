@@ -1,0 +1,49 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: campus-resolve-api
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 4MB
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./data/campusresolve-api;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+campusresolve:
+  jwt:
+    # Set CAMPUSRESOLVE_JWT_SECRET (>= 32 chars) in production; dev default is generated at startup if blank.
+    secret: ${CAMPUSRESOLVE_JWT_SECRET:}
+    expiration-minutes: ${CAMPUSRESOLVE_JWT_EXP_MINUTES:480}
+  python:
+    executable: ${CAMPUSRESOLVE_PYTHON_PATH:python}
+    cli-path: ${CAMPUSRESOLVE_PYTHON_CLI:../python/cli.py}
+    timeout-seconds: ${CAMPUSRESOLVE_ANALYSIS_TIMEOUT:20}
+  similarity:
+    threshold: ${CAMPUSRESOLVE_SIMILARITY_THRESHOLD:0.45}
+  seed:
+    demo-data: ${CAMPUSRESOLVE_SEED_DEMO:true}
+  cors:
+    allowed-origins: ${CAMPUSRESOLVE_CORS_ORIGINS:http://localhost:8501,http://localhost:8502,http://127.0.0.1:8501}
+  storage:
+    # Modes: disabled | local | supabase
+    mode: ${CAMPUSRESOLVE_STORAGE_MODE:local}
+    local-dir: ${CAMPUSRESOLVE_STORAGE_LOCAL_DIR:./data/uploads}
+    max-bytes: 3145728
+    supabase:
+      url: ${SUPABASE_URL:}
+      service-key: ${SUPABASE_SERVICE_KEY:}
+      bucket: ${SUPABASE_BUCKET:campusresolve-evidence}

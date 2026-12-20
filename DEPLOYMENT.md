@@ -1,82 +1,71 @@
-# Deployment Guide — CampusResolve
+# Deployment Guide — CampusResolve (Free-Tier Stack)
 
-This guide covers both deliverables:
-1. **Desktop App Packaging (Java Swing + FlatLaf)**
-2. **Online Analysis Demo Deployment (Streamlit Community Cloud — Free)**
-
-No paid APIs, paid databases, or paid hosting are required.
+This guide covers **$0 / free-tier** deployment options for both the original standalone demo and the upgraded multi-user platform on branch `feat/multi-user-platform`. **Do not push or deploy until you have reviewed local tests.**
 
 ---
 
-## 1. Java Desktop Application (Windows Packaging)
+## 1. Local Multi-User Stack (Zero Cold Starts — Recommended for Interviews)
 
-### Build the Runnable Fat JAR
 ```powershell
-.\mvnw.cmd clean package
-```
-This produces:
-- `target\campus-resolve-1.0.0-shaded.jar` — self-contained executable JAR containing FlatLaf, SQLite JDBC, MySQL Connector/J, Jackson, and the bundled synthetic demo dataset fallback.
+# Start PostgreSQL 16 + Spring Boot API + Python analyzer
+docker compose up --build
 
-### Distribute to Another Windows Computer
-Copy these items together into a folder:
-- `target\campus-resolve-1.0.0-shaded.jar`
-- `run.bat`
-- `python\` folder
-- `data\synthetic_complaints.json`
-- `requirements.txt`
+# In terminal 2: Mobile-friendly Student Portal (http://localhost:8502)
+.\run-portal.bat
 
-On the target Windows machine:
-1. Install **Java 21+** (or JDK 25) and **Python 3.10+**.
-2. Install Python dependencies:
-   ```powershell
-   python -m pip install -r requirements.txt
-   ```
-3. Double-click `run.bat` (or run `java -jar target\campus-resolve-1.0.0-shaded.jar`).
-4. Open **Settings → Test Python Connection** inside the app to confirm the Python analyzer is detected.
-
-> **Tip:** If Python is installed in a custom path or virtual environment (e.g., `.venv\Scripts\python.exe`), browse to it in **Settings → Python Executable** and click **Save Settings**.
-
----
-
-## 2. Optional MySQL Database Setup
-
-1. Install MySQL 8+ locally or on a campus server.
-2. Execute `db/schema-mysql.sql` to create the `campusresolve` database and tables.
-3. Configure environment variables (never commit real passwords to Git):
-   ```powershell
-   $env:CAMPUSRESOLVE_DB_TYPE="mysql"
-   $env:CAMPUSRESOLVE_MYSQL_URL="jdbc:mysql://localhost:3306/campusresolve?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
-   $env:CAMPUSRESOLVE_MYSQL_USER="your_user"
-   $env:CAMPUSRESOLVE_MYSQL_PASSWORD="your_password"
-   ```
-4. Launch `.\run.bat` from the same terminal session.
-
----
-
-## 3. Streamlit Online Analysis Demo (Free Hosting on Streamlit Community Cloud)
-
-### Local Preview
-```powershell
-python -m pip install -r requirements.txt
-python -m streamlit run streamlit_app/app.py
+# In terminal 3: Java Swing Desktop App (select "Connected Multi-User API Mode")
+.\run.bat
 ```
 
-### Deploy to Streamlit Community Cloud
-1. **Push this repository to GitHub** (only when you are ready — verify no `.db`, `.env`, `.venv`, or `target/` files are tracked via `git status`).
-2. Go to [https://share.streamlit.io](https://share.streamlit.io) and sign in with GitHub (free tier).
-3. Click **New app** and choose:
-   - **Repository:** `<your-username>/CampusResolve`
-   - **Branch:** `main`
-   - **Main file path:** `streamlit_app/app.py`
-4. Streamlit Cloud automatically installs `requirements.txt` (`scikit-learn`, `streamlit`, `pandas`).
-5. Click **Deploy!** — within ~1–2 minutes you will get a shareable public URL for your resume.
-
-### Important Note for Your Resume
-Label the live Streamlit link clearly as **"Online Issue Analysis Demo (Python + Streamlit)"** and link your GitHub repository for the full **"Java Swing + FlatLaf Desktop Application"** with screenshots or a short screen recording.
+No Docker? Run the Spring Boot API directly against local H2 (PostgreSQL mode):
+```powershell
+mvn -f backend-api\pom.xml spring-boot:run
+```
 
 ---
 
-## 4. Pre-Push Git Checklist
-Before pushing to GitHub:
-- Confirm `target/`, `*.db`, `.venv/`, `__pycache__/`, and `.env` are **excluded** (already handled by `.gitignore`).
-- Confirm `data/synthetic_complaints.json`, `db/*.sql`, `python/`, `src/`, `streamlit_app/`, `requirements.txt`, `pom.xml`, `mvnw.cmd`, `run.bat`, `README.md`, and `DEPLOYMENT.md` are **included**.
+## 2. Free-Tier Cloud Deployment (No Credit Card Required)
+
+### A. PostgreSQL Database — Neon (or Supabase) Free Tier
+1. Create a free PostgreSQL database on [https://neon.tech](https://neon.tech) or [https://supabase.com](https://supabase.com).
+2. Copy the JDBC connection string, username, and password:
+   - `SPRING_DATASOURCE_URL=jdbc:postgresql://<host>/campusresolve?sslmode=require`
+   - `SPRING_DATASOURCE_USERNAME=<user>`
+   - `SPRING_DATASOURCE_PASSWORD=<password>`
+3. Flyway (`V1__init.sql`) automatically initializes tables and default SLA deadlines on first API boot.
+4. *(Optional)* Migrate existing local SQLite data without deleting it:
+   ```powershell
+   python python/export_sqlite_to_pg.py --sqlite data/campusresolve.db --out exports/migrate_to_pg.sql
+   ```
+   Execute `exports/migrate_to_pg.sql` in your PostgreSQL SQL editor.
+
+### B. Spring Boot REST API — Render Free Web Service
+1. A Blueprint file (`render.yaml`) and multi-stage `backend-api/Dockerfile` (Java 21 + Python 3 + `scikit-learn`) are included.
+2. Connect the GitHub repo on [https://render.com](https://render.com) → **New Web Service** (Free plan, Docker runtime).
+3. Configure env vars in Render Dashboard (never commit secrets):
+   - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`
+   - `CAMPUSRESOLVE_JWT_SECRET` (auto-generated ≥ 32 chars)
+   - `CAMPUSRESOLVE_CORS_ORIGINS` (your Streamlit Cloud URL)
+   - `CAMPUSRESOLVE_STORAGE_MODE=disabled` (recommended on Render free disk) **OR** `supabase` with `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET`.
+
+### C. Mobile-Friendly Student Portal — Streamlit Community Cloud (Free)
+- Keep your existing standalone demo app pointed at `streamlit_app/app.py`.
+- Deploy the **connected student portal** as a separate Streamlit Cloud app with main file path **`streamlit_app/portal_app.py`**.
+- Add in Streamlit **Secrets**:
+  ```toml
+  CAMPUSRESOLVE_API_URL = "https://<your-render-api>.onrender.com"
+  ```
+
+### D. Optional Free Photo Evidence — Supabase Storage (1 GB Free)
+1. Create a **private** bucket named `campusresolve-evidence` in Supabase Storage.
+2. Set `CAMPUSRESOLVE_STORAGE_MODE=supabase`, `SUPABASE_URL`, and `SUPABASE_SERVICE_KEY` on your Spring Boot API.
+3. Without these credentials, the API and both clients continue working cleanly with photo uploads disabled.
+
+---
+
+## 3. Offline Windows Desktop Packaging (Preserved)
+```powershell
+.\mvnw.cmd package
+.\run.bat
+```
+Artifacts: `target\campus-resolve-1.0.0-shaded.jar`. Select **"Offline SQLite Demo Mode"** on the login screen for zero-config local demonstrations.

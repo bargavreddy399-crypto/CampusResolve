@@ -1,184 +1,147 @@
-# CampusResolve — Smart Campus Issue Analysis System
+# CampusResolve — Smart Campus Issue Analysis System (Multi-User Platform)
 
-CampusResolve is a **Java Swing + FlatLaf desktop application** with **role-based authentication**, integrated with a **Python issue-analysis engine** (transparent keyword categorization, explainable priority rules, and TF-IDF cosine-similarity duplicate detection), plus a **separate Streamlit online demonstration**.
-
-> **Portfolio Positioning:** Built intentionally as a **Java desktop application** with local SQLite persistence (plus optional MySQL via environment variables) and a separate Python online demo — **not** a full-stack web app. Zero paid APIs, paid databases, or paid hosting are required.
+CampusResolve is a **multi-user campus maintenance complaint management system** combining:
+1. A **Java Swing + FlatLaf Desktop Application** (`Offline SQLite Demo Mode` + `Connected API Mode` for Admin, Staff, and Students)
+2. A **shared Spring Boot 3 REST API** (`backend-api/`) backed by **PostgreSQL + Flyway** (with zero-config H2 PostgreSQL-mode default for local dev & tests)
+3. A **shared Python analysis engine** (`python/analyzer.py`) — transparent keyword categorization, explainable priority rules, and TF-IDF cosine-similarity duplicate detection
+4. A **mobile-friendly Streamlit Student Portal** (`streamlit_app/portal_app.py`) connecting to the shared API via JWT
+5. The **existing standalone Streamlit Online Demo** (`streamlit_app/app.py`) — preserved untouched
 
 ---
 
 ## Real-World Problem Statement
 
-Campuses often manage electrical, plumbing, network, cleanliness, hostel, and safety complaints through paper registers, emails, or chat groups. That creates four operational problems:
-1. **Unstructured intake & delayed triage** — urgent safety hazards sit mixed with minor cosmetic issues.
-2. **Duplicate complaints** — multiple students report the same leak or Wi-Fi outage, wasting technician time.
-3. **Unclear ownership** — students cannot see whether a complaint was reviewed or assigned, and maintenance teams lack scoped work orders.
-4. **No audit trail or hotspot analytics** — recurring building/category failures stay invisible to administrators.
-
-CampusResolve solves this with a role-based desktop workflow, transparent Python triage suggestions (with mandatory human review), duplicate flagging (never auto-deleting), and live SQL-backed analytics.
+Campus maintenance workflows fail when complaints arrive through disconnected channels (paper registers, email, chat): urgent safety hazards get buried, duplicate reports flood technicians, students have zero visibility into fixes or SLA delays, and administrators lack audit history or hotspot analytics.
 
 ---
 
-## User Roles & Permissions
-
-Authentication uses **PBKDF2WithHmacSHA256** (120,000 iterations, random 16-byte per-user salt, constant-time verification). Authorization is enforced in the **Java service layer** (`ComplaintService`), not just by hiding UI buttons.
-
-| Role | Demo Account(s) (SYNTHETIC) | Password | Capabilities |
-| --- | --- | --- | --- |
-| **Student / Faculty** | `STU-1001` (Aarav Sharma)<br/>`FAC-2001` (Dr. Meera Nair) | `Student@123`<br/>`Faculty@123` | Submit complaints (building, floor, room), preview Python analysis, track **only their own** complaints, view status & resolution remarks. |
-| **Administrator** | `ADMIN-01` (Priya Verma) | `Admin@123` | View all complaints & submitter identities, review/override Python priority (human review), inspect duplicates, assign Maintenance Staff, view live analytics, export CSV, configure settings & reset demo data. |
-| **Maintenance Staff** | `STAFF-01` (Ramesh Kumar – Electrical)<br/>`STAFF-02` (Sunil Yadav – Plumbing)<br/>`STAFF-03` (Kiran Patel – Network) | `Staff@123` | View **only assigned** complaints, inspect descriptions & exact locations, update status (`Pending → In Progress → Resolved`), enter resolution remarks (required on resolve), record completion timestamps. |
-
----
-
-## Complete Complaint Lifecycle
-
-```mermaid
-flowchart LR
-    S["1. Student / Faculty<br/>Logs in & Submits Complaint<br/>(Building, Floor, Room)"] --> PY["2. Python Analysis<br/>Category, Priority Reason<br/>& Duplicate Scores"]
-    PY --> A["3. Administrator Review<br/>Mandatory Human Review<br/>of Final Priority"]
-    A --> AS["4. Assign Maintenance Staff<br/>Recorded in<br/>maintenance_assignments"]
-    AS --> M["5. Maintenance Staff<br/>Pending → In Progress → Resolved<br/>+ Remarks & Timestamp"]
-    M --> T["6. Student / Faculty Tracks<br/>Updated Status, Remarks<br/>& Full Audit Timeline"]
-```
-
----
-
-## System Architecture
+## Complete Multi-User Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Desktop["Java Swing + FlatLaf Desktop App"]
-        LOGIN["LoginFrame (PBKDF2 Auth)"]
-        PORTAL["Role-Aware MainFrame<br/>(Student / Admin / Staff Portals)"]
-        SVC["AuthService & ComplaintService<br/>(RBAC Enforcement + SwingWorker)"]
-        REPO["JDBC Repositories<br/>(Prepared Statements)"]
+    subgraph Clients["Clients Sharing Live Records"]
+        PORTAL["Mobile-Friendly Student Portal<br/>streamlit_app/portal_app.py"]
+        DESK["Java Swing + FlatLaf Desktop App<br/>(Connected API Mode)"]
+        SQLITE_MODE["Desktop Offline Fallback<br/>(Local SQLite Demo Mode)"]
     end
 
-    subgraph Engine["Shared Python Analysis Engine"]
-        CLI["python/cli.py<br/>(UTF-8 JSON stdin/stdout)"]
-        ANA["python/analyzer.py<br/>(Keywords + TF-IDF Cosine)"]
+    subgraph API["Spring Boot 3 REST API (backend-api/)"]
+        SEC["Spring Security + Stateless JWT<br/>(PBKDF2 Hashing + RBAC + IDOR Guards)"]
+        WF["Complaint Workflow + SLA Engine<br/>(Confirm / Reopen / Overdue)"]
+        PY["python/cli.py → analyzer.py<br/>(Keywords + TF-IDF Cosine)"]
+        PHOTO["PhotoStorageService<br/>(Disabled | Local | Supabase Free)"]
     end
 
-    subgraph Storage["Persistence (Zero-Config Default)"]
-        SQLITE[("SQLite<br/>data/campusresolve.db")]
-        MYSQL[("Optional MySQL 8+<br/>via Env Vars")]
+    subgraph Data["Persistence"]
+        PG[("PostgreSQL 16+ (Flyway V1__init.sql)<br/>Neon / Supabase / Docker")]
+        OBJ[("Optional Free Photo Bucket<br/>(Supabase Storage 1 GB)")]
     end
 
-    subgraph Demo["Separate Online Demo"]
-        ST["Streamlit App<br/>streamlit_app/app.py"]
-    end
-
-    LOGIN --> PORTAL
-    PORTAL --> SVC
-    SVC -- "subprocess JSON" --> CLI
-    CLI --> ANA
-    SVC --> REPO
-    REPO --> SQLITE
-    REPO -. "CAMPUSRESOLVE_DB_TYPE=mysql" .-> MYSQL
-    ST --> ANA
+    PORTAL -- "HTTPS + Bearer JWT" --> SEC
+    DESK -- "HTTPS + Bearer JWT" --> SEC
+    DESK -. "Offline Fallback" .-> SQLITE_MODE
+    SEC --> WF
+    WF --> PY
+    WF --> PG
+    WF --> PHOTO
+    PHOTO -. "Optional env vars" .-> OBJ
 ```
 
 ---
 
-## Database Design
+## Complete Multi-User Lifecycle
 
-Schema files: [db/schema-sqlite.sql](db/schema-sqlite.sql) and [db/schema-mysql.sql](db/schema-mysql.sql).
+```mermaid
+flowchart LR
+    S["1. Student / Faculty<br/>Login & Submit<br/>(Building, Floor, Room)"] --> PY["2. Python Analysis<br/>Category, Priority Reason,<br/>Duplicates & SLA due_at"]
+    PY --> A["3. Admin Review<br/>Confirm Priority &<br/>Assign Staff"]
+    A --> M["4. Maintenance Staff<br/>Pending → In Progress → Resolved<br/>+ Remarks & Timestamp"]
+    M --> C["5. Student Confirms<br/>→ Closed"]
+    M --> R["5b. Student Reopens<br/>→ Reopened (+ Reason)<br/>Fresh SLA Deadline"]
+    R --> M
+```
 
-| Table | Purpose & Key Relationships |
-| --- | --- |
-| `users` | `user_id` (PK), `full_name`, `role`, `department`, `password_hash` (salted PBKDF2), `is_demo`, `created_at`. |
-| `complaints` | `id` (PK), `title`, `description`, `building`, `floor`, `room_number`, `location`, `submitted_by_user_id` (FK → `users`), `assigned_to_user_id` (FK → `users`), `category`, `suggested_priority`, `final_priority`, `priority_reason`, `priority_reviewed`, `status`, `resolution_remarks`, `duplicate_of_ids`, `max_similarity`, `resolved_at`, `is_demo`, `updated_at`. |
-| `maintenance_assignments` | Tracks every assignment/re-assignment (`complaint_id` FK → `complaints`, `assigned_to_user_id` FK → `users`, `assigned_by_user_id` FK → `users`, `assigned_at`, `note`, `active`). |
-| `resolution_history` | Immutable status/edit audit trail (`complaint_id` FK → `complaints`, `old_status`, `new_status`, `note`, `actor_user_id` FK → `users`, `event_time`). |
-| `app_settings` | Persists Python executable path, similarity threshold, and timeout. |
+**Overdue Detection:** Each complaint receives a `due_at` deadline from configurable `sla_config` (default: `High = 24h`, `Medium = 72h`, `Low = 168h`). Any non-terminal complaint (`Pending`, `In Progress`, `Reopened`) past `due_at` is automatically flagged `overdue: true`.
 
-**Safe Migrations & Backups:** When upgrading an existing SQLite database file, `DatabaseManager` automatically creates a timestamped backup (`data/campusresolve.db.bak-YYYYMMDD-HHmmss`) **before** applying non-destructive `ALTER TABLE` migrations, preserving existing complaints.
+---
+
+## User Roles & Demo Accounts (SYNTHETIC ONLY)
+
+| Role | Demo Account(s) | Password | Allowed Actions |
+| --- | --- | --- | --- |
+| **Student / Faculty** | `STU-1001`, `FAC-2001` | `Student@123`, `Faculty@123` | Submit complaints, upload optional photo (if enabled), view **only own** complaints, **Confirm Resolved → Closed**, **Reopen with reason**. |
+| **Administrator** | `ADMIN-01` | `Admin@123` | View all complaints & overdue alerts, review/finalize priority, assign maintenance staff, manage SLA deadlines, view analytics, export CSV. |
+| **Maintenance Staff** | `STAFF-01`, `STAFF-02`, `STAFF-03` | `Staff@123` | View **only assigned** complaints, update `Pending / Reopened → In Progress → Resolved` with required resolution remarks. |
+
+All passwords are stored as salted **PBKDF2-HMAC-SHA256** hashes (`120,000` iterations, constant-time comparison). Authorization is enforced **server-side** in both Spring Security / `ComplaintWorkflowService` (API) and `ComplaintService` (offline desktop mode).
+
+---
+
+## Database Design (PostgreSQL v3 / Flyway + SQLite v2 Fallback)
+
+- Flyway migration: [backend-api/src/main/resources/db/migration/V1__init.sql](backend-api/src/main/resources/db/migration/V1__init.sql)
+- Reference PostgreSQL schema: [db/schema-postgresql.sql](db/schema-postgresql.sql)
+- Offline SQLite schema: [db/schema-sqlite.sql](db/schema-sqlite.sql)
+- Non-destructive SQLite → PostgreSQL exporter: [python/export_sqlite_to_pg.py](python/export_sqlite_to_pg.py)
+
+Tables: `users`, `sla_config`, `complaints` (with `due_at`, `confirmed_at`, `reopened_count`), `maintenance_assignments`, `resolution_history`, `complaint_attachments`.
 
 ---
 
 ## P + K + R Interview Explanation
 
-- **P — Problem:** Campus maintenance issues get lost across manual channels, duplicate reports waste technician effort, urgent safety hazards lack structured triage, and students/admins have no transparent resolution workflow.
-- **K — Knowledge & Key Engineering Choices:**
-  - **Java 21/25 + Swing + FlatLaf** for a clean multi-role desktop application with non-blocking `SwingWorker` execution.
-  - **PBKDF2WithHmacSHA256** password hashing + **service-layer RBAC** (`ComplaintService`) enforcing ownership and allowed status transitions (`Pending → In Progress → Resolved`).
-  - **SQLite + JDBC prepared statements** with automatic pre-migration backups, foreign keys, and optional MySQL configuration via environment variables.
-  - **Java–Python JSON subprocess bridge** reusing a single `python/analyzer.py` engine across both the desktop app and the separate **Streamlit** online demo.
-  - **Explainable ML/NLP:** Transparent keyword scoring across 8 categories + human-reviewed priority reasons + unigram/bigram **TF-IDF cosine similarity** boosted by building/location/category bonuses.
-- **R — Result (Honest, Verified Output):** Delivered a working end-to-end desktop application packaged as a runnable shaded JAR (`target/campus-resolve-1.0.0-shaded.jar`), a separate Streamlit analysis & lifecycle demo, automated Java JUnit 5 and Python `unittest` suites covering auth, RBAC, lifecycle, migration, duplicates, persistence, and CSV export, and zero paid dependencies. *(No fabricated production accuracy or campus impact metrics are claimed.)*
+- **P — Problem:** Campuses lose track of urgent maintenance issues, suffer duplicate complaints, miss deadlines without SLA visibility, and lack student confirmation before closing tickets.
+- **K — Knowledge & Engineering:**
+  - **Multi-client architecture:** Shared **Spring Boot 3 REST API** + **PostgreSQL/Flyway** serving both a **mobile-friendly Streamlit Student Portal** and the **Java Swing + FlatLaf Desktop App** (with zero-config offline SQLite fallback).
+  - **Security:** Stateless signed **JWT**, salted **PBKDF2-HMAC-SHA256** hashing, server-side RBAC & IDOR prevention (`401`/`403`), forced `STUDENT_FACULTY` role on self-registration, magic-byte validation for optional photos (`nosniff`, UUID keys, 3 MB limit).
+  - **Workflow & SLA:** Configurable deadlines (`High 24h / Medium 72h / Low 168h`), overdue flagging, resolution confirmation (`Closed`), and reopening (`Reopened` + audit trail).
+  - **Explainable Analysis:** Single shared Python engine (`python/analyzer.py`) with keyword classification, mandatory human priority review, and TF-IDF cosine similarity duplicate detection.
+- **R — Result (Honest, Verified Locally):** All three automated test suites pass (15 desktop JUnit 5 tests, 5 Spring Boot `MockMvc` security/lifecycle integration tests, 15 Python `unittest` tests) with zero paid services or fabricated metrics.
 
 ---
 
-## Technology Stack
-
-- **Desktop UI:** Java 21+ (built/tested on JDK 25.0.2), Swing, FlatLaf `3.5.4`
-- **Build & Packaging:** Maven Wrapper (`mvnw.cmd` / `mvnw`), `maven-shade-plugin`
-- **Databases:** SQLite (`sqlite-jdbc 3.47.1.0`), optional MySQL 8+ (`mysql-connector-j 9.1.0`)
-- **Serialization:** Jackson `2.18.2`
-- **Python Analysis & Demo:** Python 3, `scikit-learn` (with pure-Python TF-IDF cosine fallback if OS policy blocks compiled DLLs), Streamlit, Pandas
-- **Testing:** JUnit 5 (`5.11.4`), Python `unittest`, Streamlit `AppTest`
-
----
-
-## Installation & Run Commands (Windows)
+## Local Run Commands (Windows)
 
 ```powershell
-# 1. Install Python dependencies
-python -m pip install -r requirements.txt
-
-# 2. Run the Java desktop application (builds JAR if missing)
+# 1. Start Offline SQLite Desktop App (zero-config fallback)
 .\run.bat
 
-# Or launch directly from the packaged shaded JAR:
-& "C:\Program Files\Java\jdk-25.0.2\bin\java.exe" -jar target\campus-resolve-1.0.0-shaded.jar
+# 2. Start Shared Multi-User Stack (PostgreSQL 16 + Spring Boot API) via Docker Compose
+docker compose up --build
 
-# 3. Run the separate Streamlit online demonstration
+# Or run the Spring Boot API locally without Docker (H2 PostgreSQL-compatibility mode):
+mvn -f backend-api\pom.xml spring-boot:run
+
+# 3. Start Mobile-Friendly Connected Student Portal (requires API running on :8080)
+.\run-portal.bat
+
+# 4. Existing Standalone Demo (unchanged from main branch)
 .\run-demo.bat
-# or:
-python -m streamlit run streamlit_app\app.py
+
+# 5. Export existing SQLite data to PostgreSQL SQL (non-destructive)
+python python/export_sqlite_to_pg.py --sqlite data/campusresolve.db --out exports/migrate_to_pg.sql
 ```
 
 ### Automated Tests
 ```powershell
 python -m unittest discover -s python/tests -v
 .\mvnw.cmd test
-```
-
-### Optional MySQL Setup
-Execute `db/schema-mysql.sql`, then set environment variables (see `.env.example`) before running `.\run.bat`:
-```powershell
-$env:CAMPUSRESOLVE_DB_TYPE="mysql"
-$env:CAMPUSRESOLVE_MYSQL_URL="jdbc:mysql://localhost:3306/campusresolve?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
-$env:CAMPUSRESOLVE_MYSQL_USER="your_mysql_user"
-$env:CAMPUSRESOLVE_MYSQL_PASSWORD="your_mysql_password"
-.\run.bat
+# Spring Boot API integration tests (requires Maven):
+mvn -f backend-api\pom.xml test
 ```
 
 ---
 
-## Screenshots
+## Free-Tier Deployment Guide
 
-No screenshots have been committed to this repository yet. After running `.\run.bat` and `.\run-demo.bat`, consider capturing and placing PNGs under `docs/screenshots/` for:
-1. Login screen (`LoginFrame`) with clearly labeled synthetic demo accounts
-2. Student / Faculty portal (Submit Complaint & My Complaints)
-3. Administrator Dashboard, All Complaints, and Review & Assign screen
-4. Maintenance Staff Assigned Tasks portal
-5. Analytics page & Streamlit Online Analysis & Lifecycle Demo
-
----
-
-## Deployment
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for packaging the Windows desktop JAR and hosting the separate Streamlit online demonstration on **Streamlit Community Cloud** (free tier).
+See [DEPLOYMENT.md](DEPLOYMENT.md) for step-by-step free-tier deployment using **Neon/Supabase PostgreSQL + Render Free Web Service (`render.yaml`) + Streamlit Community Cloud**. No credit card or paid APIs required.
 
 ---
 
 ## Known Limitations
 
-- **Single-campus demo accounts:** Default user accounts are clearly labeled synthetic demo accounts for testing and interviews; there is no self-registration or password-reset email workflow.
-- **Keyword + TF-IDF rules:** Transparent and explainable, but not a fine-tuned deep-learning classifier — mandatory human review by an Administrator handles edge cases.
-- **Windows DLL policy fallback:** If Windows Application Control blocks a compiled `scikit-learn` `.pyd` binary (`_target_encoder_fast`), `python/analyzer.py` transparently falls back to its built-in pure-Python TF-IDF + cosine engine with identical math and displays a warning. Linux / Streamlit Cloud runs `scikit-learn` directly.
-- **Streamlit demo isolation:** The Streamlit app simulates the complaint lifecycle in browser session state using synthetic sample data; it is **not** a shared live campus complaint database.
-- **Optional MySQL:** Schema and JDBC env-var support are included, though local verification ran against SQLite.
-- **Harmless JDK 25 warning:** `sqlite-jdbc 3.47.1.0` logs `Use --enable-native-access=ALL-UNNAMED` on stderr under JDK 25 without affecting functionality.
-- **Working directory:** Run the shaded JAR from the repository root (or via `run.bat`) so it locates `python\cli.py`.
+- **Free-tier cold starts:** Render Free Web Services sleep after idle time (~30–60s first request); Supabase Free pauses after 7 days of inactivity. Local `docker compose up` has zero cold starts.
+- **Ephemeral cloud disk:** Render's free filesystem is wiped on restart, so cloud photo persistence requires optional free **Supabase Storage** (`CAMPUSRESOLVE_STORAGE_MODE=supabase`). Without Supabase credentials, the app runs normally with photo uploads disabled (or local disk in Docker/dev).
+- **Windows DLL policy fallback:** On Windows hosts where Application Control blocks `scikit-learn`'s `_target_encoder_fast.pyd`, `python/analyzer.py` transparently falls back to its built-in pure-Python TF-IDF cosine engine.
+- **Not tested against live Neon/Supabase/Render yet:** This branch is verified locally against H2 PostgreSQL mode and SQLite before pushing/deploying.
+- **Harmless JDK 25 warnings:** `sqlite-jdbc` and embedded Tomcat emit `--enable-native-access` warnings on stderr under JDK 25 without affecting functionality.

@@ -1,0 +1,20 @@
+# Production profile: strict security defaults (PostgreSQL + no demo accounts + fail-fast JWT secret)
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+campusresolve:
+  seed:
+    demo-data: false
+  storage:
+    mode: ${CAMPUSRESOLVE_STORAGE_MODE:disabled}
+  security:
+    block-demo-login: true
+    require-strong-jwt-secret: true
+  rate-limit:
+    enabled: true
+    auth-max-per-minute: ${CAMPUSRESOLVE_AUTH_RATE_LIMIT:10}
