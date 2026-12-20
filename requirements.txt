@@ -1,0 +1,5 @@
+# CampusResolve Streamlit Online Demo dependencies
+# Note: scikit-learn and streamlit are free, open-source packages.
+scikit-learn>=1.5.0
+streamlit>=1.50.0
+pandas>=2.2.0
