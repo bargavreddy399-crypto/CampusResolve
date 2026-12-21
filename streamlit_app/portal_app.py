@@ -13,6 +13,7 @@ NOTE:
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -106,13 +107,22 @@ def api_headers(token: Optional[str]) -> Dict[str, str]:
     return headers
 
 
-def check_health(base_url: str) -> Optional[Dict[str, Any]]:
-    try:
-        resp = requests.get(f"{base_url}/api/health", timeout=70)
-        if resp.status_code == 200:
-            return resp.json()
-    except requests.RequestException:
-        return None
+def check_health(base_url: str, status) -> Optional[Dict[str, Any]]:
+    deadline = time.monotonic() + 240
+    attempt = 0
+    while time.monotonic() < deadline:
+        attempt += 1
+        remaining = deadline - time.monotonic()
+        status.info(f"Connecting to CampusResolve… attempt {attempt}. The free cloud server may need 2–4 minutes to start.")
+        try:
+            resp = requests.get(f"{base_url}/api/health", timeout=(min(10, remaining), min(30, remaining)))
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, dict):
+                    return data
+        except (requests.RequestException, ValueError):
+            pass
+        time.sleep(min(4, max(0, deadline - time.monotonic())))
     return None
 
 
@@ -155,8 +165,6 @@ with st.sidebar:
             st.rerun()
 
 api_url = st.session_state["api_url"]
-with st.spinner("Connecting to CampusResolve API (free-tier server may take 30–60s to wake)..."):
-    health = check_health(api_url)
 
 st.markdown(
     """
@@ -168,13 +176,20 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+with st.expander("About CampusResolve — project overview", expanded=not bool(st.session_state["jwt_token"])):
+    st.write("A campus complaint management system connecting students, administrators and maintenance staff.")
+    st.markdown("**Features:** complaint submission, automated category and priority suggestions, assignment, status tracking and resolution confirmation.")
+    st.caption("Java · Python · Spring Boot · PostgreSQL · Streamlit")
+    st.markdown("[View source code on GitHub](https://github.com/bargavreddy399-crypto/CampusResolve/tree/feat/multi-user-platform)")
+
+connection_status = st.empty()
+health = check_health(api_url, connection_status)
 if health is None:
-    st.error(
-        f"Cannot reach CampusResolve API at `{api_url}`.\n\n"
-        "Start the backend locally (`docker compose up` or `mvn -f backend-api/pom.xml spring-boot:run`), "
-        "or update **API URL** in the sidebar. For the standalone offline demo, open `streamlit_app/app.py`."
-    )
+    connection_status.warning("The live server is temporarily unavailable. You can still explore the project overview above. Please try connecting again shortly.")
+    if st.button("Retry connection", type="primary"):
+        st.rerun()
     st.stop()
+connection_status.empty()
 
 storage_info = health.get("storage", {})
 storage_enabled = bool(storage_info.get("enabled", False))
